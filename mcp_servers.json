@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "market": {
+      "command": "python",
+      "args": ["-m", "app.mcp_servers.market_server"],
+      "ptc_allowed": true
+    }
+  }
+}

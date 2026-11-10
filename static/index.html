@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Agent Portfolio Manager</title>
+<link rel="icon" href="data:,">
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script src="/static/vendor/marked.min.js"></script>
+<style>
+:root{
+  color-scheme:dark;
+  --page:#0d0d0d; --surface:#1a1a19; --surface-2:#222220; --ring:rgba(255,255,255,.10);
+  --ink:#f0efec; --ink-2:#c3c2b7; --muted:#898781; --grid:#2c2c2a; --axis:#383835;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#008300; --s7:#9085e9; --s8:#e66767;
+  --good:#0ca30c; --warn:#fab219; --serious:#ec835a; --crit:#d03b3b;
+  --font:system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 var(--font)}
+header{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--ring);position:sticky;top:0;background:var(--page);z-index:5}
+header h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.2px}
+header .sub{color:var(--muted);font-size:12px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.pill{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--ring);color:var(--ink-2);background:var(--surface)}
+.pill b{color:var(--ink);font-weight:600}
+.pill.warn{border-color:#5a4410;color:var(--warn)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:16px;padding:16px 22px}
+@media(max-width:1150px){main{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.card h2{font-size:13px;font-weight:600;margin:0 0 10px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.card h2 .hint{color:var(--muted);font-weight:400;font-size:12px;margin-left:auto}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}}
+.kpi{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:12px 14px}
+.kpi .l{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.5px}
+.kpi .v{font-size:22px;font-weight:650;margin-top:4px}
+.kpi .d{font-size:12px;color:var(--ink-2);margin-top:2px}
+.up{color:var(--good)} .down{color:var(--crit)}
+.chartbox{position:relative;height:260px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.row2{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{color:var(--muted);font-weight:500;font-size:11.5px;text-align:right;padding:6px 8px;border-bottom:1px solid var(--axis)}
+td{padding:7px 8px;border-bottom:1px solid var(--grid);text-align:right;font-size:13px}
+th:first-child,td:first-child{text-align:left}
+tr:hover td{background:var(--surface-2)}
+.sig{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--ink)}
+.sig i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.heat td{text-align:center;font-size:12px;color:#fff;border:2px solid var(--surface);border-radius:4px}
+.heat th{text-align:center}
+select,input,button,textarea{font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--ring);border-radius:8px;padding:6px 10px}
+button{cursor:pointer} button:hover{border-color:var(--ink-2)}
+button.primary{background:var(--s1);border-color:var(--s1);color:#fff;font-weight:600}
+.insights{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:900px){.insights{grid-template-columns:1fr}}
+.icard{background:var(--surface-2);border-radius:10px;padding:12px;border:1px solid var(--ring)}
+.icard h3{margin:0 0 6px;font-size:13px}
+.icard .note{color:var(--muted);font-size:12px;margin-top:6px}
+.memo .dec{margin-top:8px;padding:8px 10px;border-left:3px solid var(--s1);background:var(--surface);border-radius:4px}
+.empty{color:var(--muted);font-size:13px;padding:10px 0}
+/* chat */
+.side{position:sticky;top:64px;align-self:start;max-height:calc(100vh - 80px);display:flex;flex-direction:column}
+#chat{flex:1;overflow:auto;min-height:280px;max-height:52vh;padding-right:4px}
+.msg{margin:8px 0;padding:9px 11px;border-radius:10px;font-size:13.5px}
+.msg.user{background:#1f3350;margin-left:30px}
+.msg.agent{background:var(--surface-2)}
+.msg.agent p{margin:4px 0}
+.ev{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink-2);padding:5px 9px;margin:4px 0;border-left:2px solid var(--axis);background:#151514;border-radius:0 6px 6px 0;white-space:pre-wrap;word-break:break-word}
+.ev.tool{border-color:var(--s1)} .ev.ptc{border-color:var(--s7)} .ev.sbx{border-color:var(--s3)} .ev.ctx{border-color:var(--s4)} .ev.err{border-color:var(--crit);color:#ffb3b3}
+.ev summary{cursor:pointer;color:var(--ink)}
+.composer{display:flex;gap:8px;margin-top:10px}
+.composer textarea{flex:1;resize:vertical;min-height:44px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips button{font-size:12px;padding:4px 9px}
+.meter{height:8px;background:var(--grid);border-radius:4px;overflow:hidden;margin:6px 0}
+.meter div{height:100%;background:var(--s1);border-radius:4px;transition:width .4s}
+.small{font-size:12px;color:var(--muted)}
+.tabs{display:flex;gap:4px;margin-bottom:8px}
+.tabs button{font-size:12px;padding:4px 10px}
+.tabs button.on{border-color:var(--s1);color:#fff}
+pre.term{background:#111;border-radius:8px;padding:8px;max-height:200px;overflow:auto;font-size:12px;margin:6px 0;white-space:pre-wrap}
+.files div{font:12px ui-monospace,monospace;padding:3px 0;cursor:pointer;color:var(--ink-2)}
+.files div:hover{color:var(--ink)}
+.disclaimer{color:var(--muted);font-size:11.5px;text-align:center;padding:4px 0 18px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Cloud Agent Portfolio Manager</h1><div class="sub">Agent harness · sandbox · PTC · MCP · Nasdaq data</div></div>
+  <div class="pills" id="pills"></div>
+</header>
+
+<main>
+<section>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <h2>Portfolio vs benchmark <span class="hint" id="eqHint">growth of $1</span></h2>
+    <div class="chartbox"><canvas id="eqChart" aria-label="Portfolio equity curve versus benchmark"></canvas></div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <h2>Symbol explorer
+        <span class="hint"><select id="symSel"></select>
+        <select id="daysSel"><option value="90">3M</option><option value="180" selected>6M</option><option value="365">1Y</option></select></span></h2>
+      <div class="chartbox"><canvas id="symChart" aria-label="Price with moving averages"></canvas></div>
+      <div class="small" id="symMeta"></div>
+    </div>
+    <div class="card">
+      <h2>Allocation <span class="hint">by market value</span></h2>
+      <div class="chartbox"><canvas id="allocChart" aria-label="Allocation by holding"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Holdings &amp; trend signals <span class="hint" id="srcHint"></span></h2>
+    <div style="overflow:auto"><table id="holdings"></table></div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <h2>Correlation <span class="hint">daily returns · blue = move together</span></h2>
+      <div style="overflow:auto"><table class="heat" id="heat"></table></div>
+    </div>
+    <div class="card">
+      <h2>Insights</h2>
+      <ul id="insights" style="margin:0;padding-left:18px;color:var(--ink-2)"></ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Agent insights <span class="hint">charts &amp; decision memos published by the agent</span></h2>
+    <div class="insights" id="agentBoard"><div class="empty">Ask the agent for an analysis - its charts and decision memos land here.</div></div>
+  </div>
+  <div class="disclaimer">Educational analytics, not investment advice. Data source is labelled on every panel.</div>
+</section>
+
+<aside class="side">
+  <div class="card" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <h2>Agent <span class="hint" id="sessHint"></span> <button id="newSess" style="font-size:11.5px;padding:3px 8px">New session</button></h2>
+    <div id="chat"></div>
+    <div class="chips">
+      <button data-q="Run a weekly portfolio review: analyse trends and risk, publish charts and a decision memo, then log it to Jira.">Weekly review</button>
+      <button data-q="Compare NVDA, AMD and AVGO momentum using a program (PTC) and chart the result.">Compare chips (PTC)</button>
+      <button data-q="Write a Python script in the sandbox that backtests a 20/50 SMA crossover on AAPL, run it, debug any errors, and report the result.">Backtest in sandbox</button>
+    </div>
+    <div class="composer">
+      <textarea id="input" placeholder="Ask the portfolio agent…"></textarea>
+      <button class="primary" id="send">Send</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Context <span class="hint" id="ctxText"></span></h2>
+    <div class="meter"><div id="ctxBar" style="width:0%"></div></div>
+    <div class="small" id="ctxDetail">Compaction: tool-result clearing → summarise &amp; drop · pinned notes survive.</div>
+  </div>
+
+  <div class="card">
+    <div class="tabs"><button class="on" data-tab="files">Sandbox</button><button data-tab="jira">Jira log</button><button data-tab="runs">Runs</button></div>
+    <div id="tab-files">
+      <div class="files" id="files"><div class="small">No files yet.</div></div>
+      <pre class="term" id="term" hidden></pre>
+      <div class="composer"><input id="cmd" placeholder="$ python3 script.py" style="flex:1"><button id="runCmd">Run</button></div>
+    </div>
+    <div id="tab-jira" hidden></div>
+    <div id="tab-runs" hidden></div>
+  </div>
+</aside>
+</main>
+
+<script>
+const S = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7","--s8"].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const TOKEN = new URLSearchParams(location.search).get("token") || localStorage.getItem("capm_token") || "";
+if (TOKEN) localStorage.setItem("capm_token", TOKEN);
+const H = TOKEN ? {Authorization: "Bearer " + TOKEN} : {};
+const api = (p, o={}) => fetch(p, {...o, headers:{...H, "Content-Type":"application/json", ...(o.headers||{})}}).then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+const fmt$ = v => v==null ? "–" : (v<0?"-":"") + "$" + Math.abs(v).toLocaleString(undefined,{maximumFractionDigits:0});
+const pct = (v,d=1) => v==null ? "–" : (v>0?"+":"") + (v*100).toFixed(d) + "%";
+const cls = v => v==null ? "" : v>=0 ? "up" : "down";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+Chart.defaults.color = css("--muted");
+Chart.defaults.font.family = css("--font");
+Chart.defaults.borderColor = css("--grid");
+Chart.defaults.plugins.tooltip.backgroundColor = "#2a2a28";
+Chart.defaults.plugins.tooltip.titleColor = css("--ink");
+Chart.defaults.plugins.tooltip.bodyColor = css("--ink-2");
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.plugins.legend.labels.boxWidth = 10;
+Chart.defaults.plugins.legend.labels.boxHeight = 10;
+const lineOpts = (yfmt) => ({responsive:true, maintainAspectRatio:false, interaction:{mode:"index", intersect:false},
+  plugins:{legend:{position:"top", align:"start"}, tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${yfmt?yfmt(c.parsed.y):c.parsed.y}`}}},
+  scales:{x:{grid:{display:false}, ticks:{maxTicksLimit:6, maxRotation:0}}, y:{grid:{color:css("--grid")}, ticks:{callback:yfmt}}},
+  elements:{point:{radius:0, hoverRadius:4}, line:{borderWidth:2, tension:.15}}});
+const charts = {};
+function draw(id, cfg){ charts[id]?.destroy(); charts[id] = new Chart(document.getElementById(id), cfg); }
+
+let session = localStorage.getItem("capm_session") || null;
+let analysis = null;
+
+async function loadHealth(){
+  const h = await api("/api/health");
+  const src = (h.market_last_error) ? `<span class="pill warn">Market: <b>synthetic fallback</b></span>` : `<span class="pill">Market: <b>${esc(h.market_provider)}</b></span>`;
+  document.getElementById("pills").innerHTML =
+    `<span class="pill ${h.llm==="offline-demo"?"warn":""}">LLM: <b>${esc(h.llm)}</b></span>${src}
+     <span class="pill">MCP: <b>${h.mcp.tools.length} tools</b></span>
+     <span class="pill">Sandbox: <b>${esc(h.sandbox_backend)}</b></span>
+     <span class="pill">Jira: <b>${esc(h.jira)}</b></span>`;
+}
+
+async function loadAnalysis(){
+  analysis = await api("/api/analysis?days=365");
+  const t = analysis.totals, p = analysis.portfolio;
+  const kpi = (l,v,d="",c="") => `<div class="kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div><div class="d">${d}</div></div>`;
+  const rel = (p.return_period??0) - (p.benchmark_return??0);
+  document.getElementById("kpis").innerHTML =
+    kpi("Market value", fmt$(t.market_value), "cost " + fmt$(t.cost_value)) +
+    kpi("Day P&L", fmt$(t.day_pnl), "today", cls(t.day_pnl)) +
+    kpi("Unrealized P&L", fmt$(t.unrealized_pnl), pct(t.unrealized_pnl/(t.cost_value||1)), cls(t.unrealized_pnl)) +
+    kpi("Sharpe (1Y)", p.sharpe?.toFixed(2) ?? "–", "rf " + "4%") +
+    kpi("Max drawdown", pct(p.max_drawdown), "peak to trough", "down") +
+    kpi("vs " + analysis.benchmark, pct(rel), "1Y relative", cls(rel));
+  const synthetic = analysis.data_source.includes("synthetic");
+  document.getElementById("srcHint").innerHTML = synthetic ? `<span style="color:var(--warn)">⚠ includes synthetic demo data</span>` : "source: " + analysis.data_source.join(", ");
+
+  const eq = p.equity_curve || [];
+  draw("eqChart", {type:"line", data:{labels:eq.map(r=>r.date), datasets:[
+    {label:"Portfolio", data:eq.map(r=>r.portfolio), borderColor:S[0], backgroundColor:S[0]},
+    {label:analysis.benchmark, data:eq.map(r=>r.benchmark), borderColor:S[1], backgroundColor:S[1]}]},
+    options:lineOpts(v=>"$"+(+v).toFixed(2))});
+
+  const hs = analysis.holdings;
+  draw("allocChart", {type:"doughnut", data:{labels:hs.map(h=>h.symbol), datasets:[{data:hs.map(h=>+(h.weight*100).toFixed(1)),
+    backgroundColor:hs.map((_,i)=>S[i%8]), borderColor:css("--surface"), borderWidth:2, hoverOffset:4}]},
+    options:{responsive:true, maintainAspectRatio:false, cutout:"62%", plugins:{legend:{position:"right"}, tooltip:{callbacks:{label:c=>`${c.label}: ${c.parsed}%`}}}}});
+
+  const sigColor = s => s>=2 ? css("--good") : s<=-2 ? css("--crit") : s<0 ? css("--serious") : css("--muted");
+  const sigIcon = s => s>=2 ? "▲" : s<=-2 ? "▼" : "●";
+  document.getElementById("holdings").innerHTML = `<tr><th>Symbol</th><th>Price</th><th>Day</th><th>Weight</th><th>Value</th><th>P&amp;L</th><th>3M</th><th>Vol</th><th>RSI</th><th style="text-align:left">Signal</th></tr>` +
+    hs.map(h=>`<tr title="${esc(h.signal.reasons.join(' · '))}"><td><b>${h.symbol}</b></td><td>$${h.price?.toFixed(2)}</td>
+      <td class="${cls(h.change_pct)}">${h.change_pct>0?"+":""}${h.change_pct?.toFixed(2)}%</td><td>${(h.weight*100).toFixed(1)}%</td>
+      <td>${fmt$(h.market_value)}</td><td class="${cls(h.unrealized_pnl)}">${pct(h.unrealized_pnl_pct)}</td><td class="${cls(h.return_3m)}">${pct(h.return_3m)}</td>
+      <td>${pct(h.volatility_ann,0).replace("+","")}</td><td>${h.rsi14??"–"}</td>
+      <td style="text-align:left"><span class="sig" style="color:${sigColor(h.signal.score)}">${sigIcon(h.signal.score)}</span> <span class="sig">${h.signal.label} · ${h.signal.action}</span></td></tr>`).join("");
+
+  const c = analysis.correlation;
+  const cellColor = v => { // diverging: red (neg) - gray - blue (pos)
+    const mid=[56,56,53], pos=[57,135,229], neg=[230,103,103], t=Math.min(1,Math.abs(v)), e=v>=0?pos:neg;
+    return `rgb(${mid.map((m,i)=>Math.round(m+(e[i]-m)*t)).join(",")})`; };
+  document.getElementById("heat").innerHTML = `<tr><th></th>${c.symbols.map(s=>`<th>${s}</th>`).join("")}</tr>` +
+    c.matrix.map((row,i)=>`<tr><th style="text-align:left">${c.symbols[i]}</th>${row.map((v,j)=>`<td style="background:${cellColor(v)}" title="${c.symbols[i]} / ${c.symbols[j]}: ${v}">${v.toFixed(2)}</td>`).join("")}</tr>`).join("");
+  document.getElementById("insights").innerHTML = analysis.insights.map(i=>`<li style="margin:4px 0">${esc(i)}</li>`).join("");
+
+  const sel = document.getElementById("symSel");
+  if (!sel.options.length) { sel.innerHTML = [...hs.map(h=>h.symbol), analysis.benchmark].map(s=>`<option>${s}</option>`).join(""); loadSymbol(); }
+}
+
+async function loadSymbol(){
+  const s = document.getElementById("symSel").value, d = document.getElementById("daysSel").value;
+  const m = await api(`/api/market/${s}?days=${d}`);
+  draw("symChart", {type:"line", data:{labels:m.series.dates, datasets:[
+    {label:s, data:m.series.close, borderColor:S[0], backgroundColor:S[0]},
+    {label:"SMA 20", data:m.series.sma20, borderColor:S[1], backgroundColor:S[1], borderWidth:1.5},
+    {label:"SMA 50", data:m.series.sma50, borderColor:S[2], backgroundColor:S[2], borderWidth:1.5}]},
+    options:lineOpts(v=>"$"+(+v).toFixed(0))});
+  const x = m.metrics;
+  document.getElementById("symMeta").textContent = `${m.quote.name} · $${m.quote.price} (${m.quote.change_pct>0?"+":""}${m.quote.change_pct}%) · RSI ${x.rsi14} · β ${x.beta??"–"} · ${x.signal.label} · source: ${m.source}`;
+}
+
+/* ---------- agent board ---------- */
+function renderBoard(dash){
+  const el = document.getElementById("agentBoard");
+  const items = [...(dash.insights||[]).map(i=>({k:"memo", ...i})), ...(dash.charts||[]).map(c=>({k:"chart", ...c}))];
+  if (!items.length) return;
+  el.innerHTML = "";
+  for (const it of items) {
+    const d = document.createElement("div"); d.className = "icard" + (it.k==="memo"?" memo":"");
+    if (it.k === "memo") {
+      d.innerHTML = `<h3>📝 ${esc(it.title)}</h3><div style="color:var(--ink-2);font-size:13px">${marked.parse(it.body||"")}</div>
+        ${it.decision?`<div class="dec"><b>Decision:</b> ${esc(it.decision)} <span class="small">· confidence ${esc(it.confidence)}</span></div>`:""}
+        <div class="note">${it.created}</div>`;
+      el.appendChild(d);
+    } else {
+      d.innerHTML = `<h3>${esc(it.title)}</h3><div class="chartbox" style="height:220px"><canvas id="ac_${it.id}"></canvas></div><div class="note">${esc(it.note||"")} · ${it.created}</div>`;
+      el.appendChild(d);
+      const type = it.chart_type || "line", round = ["doughnut","pie"].includes(type);
+      const ds = (it.datasets||[]).map((s,i)=>({...s, borderWidth:round?2:2,
+        borderColor: round ? css("--surface") : S[i%8],
+        backgroundColor: round ? (s.data||[]).map((_,j)=>S[j%8]) : S[i%8],
+        borderRadius: type==="bar"?4:0, borderSkipped: type==="bar"?"start":undefined}));
+      const multi = ds.length > 1 || round;
+      draw("ac_"+it.id, {type, data:{labels:it.labels, datasets:ds}, options: round
+        ? {responsive:true, maintainAspectRatio:false, cutout:"60%", plugins:{legend:{position:"right"}}}
+        : {...lineOpts(), plugins:{legend:{display:multi, position:"top", align:"start"}}}});
+    }
+  }
+}
+
+/* ---------- chat ---------- */
+const chat = document.getElementById("chat");
+function add(html, cls){ const d=document.createElement("div"); d.className=cls; d.innerHTML=html; chat.appendChild(d); chat.scrollTop=chat.scrollHeight; return d; }
+function setCtx(c){ if(!c) return; document.getElementById("ctxBar").style.width = Math.min(100,c.used_pct)+"%";
+  document.getElementById("ctxText").textContent = `${c.tokens_est.toLocaleString()} / ${c.budget.toLocaleString()} tok · ${c.used_pct}%`;
+  document.getElementById("ctxDetail").textContent = `${c.messages} messages · ${c.notes} pinned notes · ${c.has_summary?"summary active":"no summary yet"} · ${c.compactions?.length||0} compactions`; }
+
+async function send(text){
+  if (!text.trim()) return;
+  add(esc(text), "msg user");
+  document.getElementById("input").value = "";
+  const btn = document.getElementById("send"); btn.disabled = true; btn.textContent = "…";
+  const res = await fetch("/api/chat", {method:"POST", headers:{...H,"Content-Type":"application/json"}, body:JSON.stringify({session_id:session, message:text})});
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+  while (true) {
+    const {value, done} = await reader.read(); if (done) break;
+    buf += dec.decode(value, {stream:true});
+    let i; while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0,i).replace(/^data: /,""); buf = buf.slice(i+2);
+      try { handle(JSON.parse(line)); } catch(e) { console.error(e, line); }
+    }
+  }
+  btn.disabled = false; btn.textContent = "Send";
+  refreshSide();
+}
+function handle(e){
+  switch(e.type){
+    case "session": session = e.session_id; localStorage.setItem("capm_session", session); document.getElementById("sessHint").textContent = "session " + session; break;
+    case "text": add(marked.parse(e.text), "msg agent"); break;
+    case "tool_call": add(`<details><summary>🔧 ${esc(e.name)}</summary>${esc(JSON.stringify(e.input,null,1)).slice(0,3000)}</details>`, "ev tool"); break;
+    case "tool_result": add(`<details><summary>${e.is_error?"✖":"✓"} ${esc(e.name)} · ${e.ms} ms</summary>${esc(e.preview)}</details>`, "ev " + (e.is_error?"err":"tool")); break;
+    case "ptc_start": add(`<details><summary>⚙️ PTC program started</summary>${esc(e.code)}</details>`, "ev ptc"); break;
+    case "ptc_tool_call": add(`↳ program called ${esc(e.name)}(${esc(JSON.stringify(e.args)).slice(0,120)}) ${e.ok?"✓":"✖"}`, "ev ptc"); break;
+    case "ptc_end": add(`⚙️ program ${e.status} · ${e.tool_calls} tool calls kept out of context`, "ev ptc"); break;
+    case "sandbox_exec": add(`$ ${esc(e.command)}`, "ev sbx"); break;
+    case "sandbox_result": add(`exit ${e.exit_code} · ${e.duration_s}s`, "ev sbx"); break;
+    case "context_compaction": add(`🧠 context ${e.action}: ${e.tokens_before} → ${e.tokens_after} tokens`, "ev ctx"); break;
+    case "context": setCtx(e); break;
+    case "chart": case "insight": loadSession(); break;
+    case "error": add("⚠ " + esc(e.message), "ev err"); break;
+    case "run_end": setCtx(e.context); add(`done · ${e.tool_calls} tool calls · ${e.seconds}s`, "ev"); break;
+  }
+}
+async function loadSession(){
+  if (!session) return;
+  try { const s = await api("/api/sessions/" + session); document.getElementById("sessHint").textContent = "session " + session; setCtx(s.context); renderBoard(s.dashboard); return s; } catch(e) { return null; }
+}
+async function refreshSide(){
+  if (session) {
+    const f = await api(`/api/sessions/${session}/files`).catch(()=>[]);
+    document.getElementById("files").innerHTML = f.length ? f.map(x=>`<div data-p="${esc(x.path)}">📄 ${esc(x.path)} <span class="small">${x.bytes} B</span></div>`).join("") : `<div class="small">No files yet.</div>`;
+  }
+  const j = await api("/api/jira/log").catch(()=>({entries:[]}));
+  document.getElementById("tab-jira").innerHTML = `<div class="small">Mode: ${esc(j.mode||"")}</div>` + (j.entries.length ? j.entries.map(x=>`<div class="ev">${x.ts} · ${esc(x.kind)} · ${esc(x.summary||x.text||"")}</div>`).join("") : `<div class="small">No entries yet.</div>`);
+  const r = await api("/api/runs").catch(()=>[]);
+  document.getElementById("tab-runs").innerHTML = r.length ? r.slice(0,15).map(x=>`<div class="ev">${x.ts} · ${x.tool_calls} tools · ${x.seconds}s · ${esc(x.prompt.slice(0,70))}</div>`).join("") : `<div class="small">No runs yet.</div>`;
+}
+
+document.getElementById("files").addEventListener("click", async e => {
+  const p = e.target.closest("[data-p]")?.dataset.p; if (!p || !session) return;
+  const f = await api(`/api/sessions/${session}/file?path=${encodeURIComponent(p)}`);
+  const t = document.getElementById("term"); t.hidden = false; t.textContent = `# ${p}\n` + f.content;
+});
+document.getElementById("runCmd").onclick = async () => {
+  const c = document.getElementById("cmd").value; if (!c) return;
+  if (!session) { const s = await api("/api/sessions", {method:"POST"}); session = s.id; localStorage.setItem("capm_session", session); }
+  const r = await api(`/api/sessions/${session}/run`, {method:"POST", body:JSON.stringify({command:c})});
+  const t = document.getElementById("term"); t.hidden = false; t.textContent = `$ ${c}\n${r.stdout}${r.stderr}\n[exit ${r.exit_code}]`; refreshSide();
+};
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x===b));
+  ["files","jira","runs"].forEach(t => document.getElementById("tab-"+t).hidden = t !== b.dataset.tab);
+});
+document.getElementById("send").onclick = () => send(document.getElementById("input").value);
+document.getElementById("input").addEventListener("keydown", e => { if (e.key==="Enter" && !e.shiftKey) { e.preventDefault(); send(e.target.value); } });
+document.querySelectorAll(".chips button").forEach(b => b.onclick = () => send(b.dataset.q));
+document.getElementById("newSess").onclick = () => { session = null; localStorage.removeItem("capm_session"); chat.innerHTML = ""; document.getElementById("agentBoard").innerHTML = `<div class="empty">New session.</div>`; setCtx({tokens_est:0,budget:1,used_pct:0,messages:0,notes:0,compactions:[]}); };
+document.getElementById("symSel").onchange = loadSymbol;
+document.getElementById("daysSel").onchange = loadSymbol;
+
+(async () => {
+  await loadHealth().catch(e => console.error(e));
+  await loadAnalysis().catch(e => console.error(e));
+  const s = await loadSession();
+  if (s) for (const m of s.transcript.slice(-30)) if (m.role!=="tool") add(m.role==="user"?esc(m.text):marked.parse(m.text), "msg " + (m.role==="user"?"user":"agent"));
+  refreshSide();
+  setInterval(() => loadAnalysis().catch(()=>{}), 60000);
+})();
+</script>
+</body>
+</html>

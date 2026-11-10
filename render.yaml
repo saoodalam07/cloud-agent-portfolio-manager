@@ -1,0 +1,32 @@
+# One-click deploy on Render: New > Blueprint > point at this repo.
+services:
+  - type: web
+    name: cloud-agent-portfolio-manager
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: harness-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-sonnet-5-5
+      - key: APP_TOKEN
+        generateValue: true
+      - key: SANDBOX_BACKEND
+        value: subprocess
+      - key: MARKET_PROVIDER
+        value: nasdaq
+      - key: DATA_DIR
+        value: /data
+      - key: JIRA_BASE_URL
+        sync: false
+      - key: JIRA_EMAIL
+        sync: false
+      - key: JIRA_API_TOKEN
+        sync: false
+      - key: JIRA_PROJECT_KEY
+        value: SCRUM

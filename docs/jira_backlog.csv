@@ -1,0 +1,40 @@
+Issue Type,Summary,Description,Priority,Labels,Sprint,Story Points,Status
+Epic,Product discovery & ideation,"Problem, personas, goals, success metrics, use cases. Board + wireframes.",High,product,Sprint 1,0,Done
+Story,"Write problem statement, personas and success metrics","Ideation board sections: Problem & users, Goals, Success metrics.",High,product,Sprint 1,2,Done
+Story,Wireframe UC1-UC5,Design canvas with one screen per use case; agent panel always on the right.,High,product;design,Sprint 1,3,Done
+Epic,Cloud agent harness,"Agent loop, tool registry, sessions, SSE streaming API.",Highest,harness,Sprint 1,0,Done
+Story,Agent loop with tool use and step limit,"Claude Messages API, tool_use/tool_result loop, MAX_AGENT_STEPS, error handling.",Highest,harness,Sprint 1,5,Done
+Story,Session store with persistence,Sessions saved to data/sessions/*.json; resume by id.,High,harness,Sprint 1,2,Done
+Story,Streaming chat API (SSE),"POST /api/chat streams text, tool calls, PTC, sandbox and context events.",High,harness;api,Sprint 1,3,Done
+Epic,Context management,Keep long sessions inside the token budget without losing decisions.,Highest,context,Sprint 1,0,Done
+Story,Clip large tool results and save full output to sandbox,MAX_TOOL_RESULT_CHARS; pointer to .outputs/ file.,High,context,Sprint 1,2,Done
+Story,Clear old tool results past budget ratio,"Keep last K results, stub older ones, keep tool_use pairing valid.",High,context,Sprint 1,3,Done
+Story,Summarise and drop old turns,LLM running summary injected into system prompt; safe cut at user message.,High,context,Sprint 1,3,Done
+Story,Pinned notes tool (save_note),Durable facts survive every compaction.,Medium,context,Sprint 1,1,Done
+Epic,Sandbox,"Agent writes, runs and debugs code safely.",Highest,sandbox,Sprint 1,0,Done
+Story,Subprocess sandbox with limits,"Per-session workspace, CPU/memory/file limits, timeout, scrubbed env.",Highest,sandbox;security,Sprint 1,3,Done
+Story,Docker sandbox backend,"--network none, memory/CPU/PID limits, cap-drop ALL.",High,sandbox;security,Sprint 2,3,To Do
+Story,Sandbox file browser + terminal in dashboard,"List/read files, run a command manually.",Medium,sandbox;dashboard,Sprint 1,2,Done
+Epic,Programmatic tool calling (PTC),Agent writes programs that call tools; bulk data stays out of context.,Highest,ptc,Sprint 1,0,Done
+Story,PTC runtime over stdin/stdout JSON protocol,tools.<name>(**args) inside sandbox; works with --network none.,Highest,ptc,Sprint 1,5,Done
+Story,PTC allow-list and per-call trace,Only PTC-allowed tools callable; trace streamed to UI.,High,ptc;security,Sprint 1,2,Done
+Epic,MCP,Market data exposed as an MCP server; harness is an MCP client.,Highest,mcp,Sprint 1,0,Done
+Story,Nasdaq market MCP server,"get_quote, get_quotes, get_history, analyze_symbol, compare_symbols (stdio + SSE).",Highest,mcp;market,Sprint 1,3,Done
+Story,MCP client manager in harness,"Connect servers from mcp_servers.json, register as mcp__server__tool.",High,mcp,Sprint 1,3,Done
+Story,Add news/earnings MCP server,Second MCP server for headlines and earnings dates.,Medium,mcp,Later,5,To Do
+Epic,Market data & analytics,Live Nasdaq data and portfolio analytics.,Highest,market,Sprint 1,0,Done
+Story,Nasdaq provider with cache and synthetic fallback,api.nasdaq.com quotes + history; every payload carries source.,Highest,market,Sprint 1,3,Done
+Story,Portfolio analytics,"P&L, weights, Sharpe, drawdown, beta, correlation, SMA/RSI signals with reasons.",High,market,Sprint 1,5,Done
+Story,Alerts when a holding's signal changes,Scheduled check; post to dashboard + Jira.,Medium,market,Sprint 2,3,To Do
+Epic,Dashboard,Trend visualisations and agent insights.,High,dashboard,Sprint 1,0,Done
+Story,"KPI row, equity curve, allocation, holdings table, correlation heatmap","Validated colour palette, hover tooltips.",High,dashboard,Sprint 1,5,Done
+Story,Agent insights board (publish_chart / publish_insight),Agent-published charts and decision memos.,High,dashboard,Sprint 1,3,Done
+Story,Watchlists and multiple portfolios,,Medium,dashboard,Sprint 2,5,To Do
+Epic,Jira coordination,Log agent work and decisions to Jira.,High,jira,Sprint 1,0,Done
+Story,jira_log tool + run logging,REST v3 issues/comments; local outbox when Jira not configured.,High,jira,Sprint 1,2,Done
+Story,Import backlog and sync outbox scripts,"scripts/jira_import_backlog.py, scripts/jira_sync_outbox.py.",Medium,jira,Sprint 1,2,Done
+Epic,Deploy,Ship to the cloud.,Highest,deploy,Sprint 1,0,In Progress
+Story,"Dockerfile, docker-compose, render.yaml","Health check, persistent disk, APP_TOKEN auth.",Highest,deploy,Sprint 1,2,Done
+Task,Deploy to Render and add secrets,"ANTHROPIC_API_KEY, APP_TOKEN, JIRA_* in Render dashboard.",Highest,deploy,Sprint 1,1,To Do
+Task,Verify live Nasdaq data from cloud host,Check /api/health market_last_error is null.,High,deploy;market,Sprint 1,1,To Do
+Story,Team roles & SSO,,Low,security,Later,8,To Do

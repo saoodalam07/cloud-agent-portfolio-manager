@@ -1,0 +1,25 @@
+# Local / single-VM deployment.
+#   docker compose up --build            -> subprocess sandbox
+#   SANDBOX_BACKEND=docker docker compose up --build   -> container-per-command sandbox (needs the socket mount below)
+services:
+  harness:
+    build: .
+    ports: ["8000:8000"]
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - harness-data:/data
+      # Uncomment for SANDBOX_BACKEND=docker (the harness launches sibling sandbox containers):
+      # - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  # Build-only service so `docker compose build` also produces the sandbox image.
+  sandbox-image:
+    build: { context: ., dockerfile: Dockerfile.sandbox }
+    image: cloud-harness-sandbox:latest
+    entrypoint: ["true"]
+    profiles: ["sandbox"]
+
+volumes:
+  harness-data:
