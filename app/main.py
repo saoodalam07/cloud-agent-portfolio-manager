@@ -65,6 +65,7 @@ def health():
     p = get_provider()
     return {"status": "ok", "llm": "offline-demo" if settings.offline_llm else settings.model,
             "market_provider": p.name, "market_last_error": getattr(p, "last_error", None),
+            "market_errors": getattr(p, "errors", {}),
             "sandbox_backend": settings.sandbox_backend, "jira": "connected" if settings.jira_enabled else "local outbox",
             "mcp": {"servers": list(mcp_manager.sessions), "tools": [t["full_name"] for t in mcp_manager.tools],
                     "errors": mcp_manager.errors},

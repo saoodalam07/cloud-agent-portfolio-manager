@@ -24,13 +24,21 @@ import pandas as pd
 from app.config import settings
 
 NASDAQ_BASE = "https://api.nasdaq.com/api"
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                  "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "User-Agent": UA,
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "en-US,en;q=0.9",
+    "Accept-Encoding": "gzip, deflate, br",
     "Origin": "https://www.nasdaq.com",
     "Referer": "https://www.nasdaq.com/",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-site",
+    "sec-ch-ua": '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"',
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": '"Windows"',
 }
 ETFS = {"QQQ", "SPY", "VOO", "IWM", "DIA", "VTI", "TQQQ", "ARKK", "XLK", "SMH"}
 
@@ -74,7 +82,10 @@ class NasdaqProvider:
     name = "nasdaq"
 
     def __init__(self, timeout: float = 10.0):
-        self.client = httpx.Client(headers=HEADERS, timeout=timeout, follow_redirects=True)
+        try:
+            self.client = httpx.Client(headers=HEADERS, timeout=timeout, follow_redirects=True, http2=True)
+        except ImportError:  # h2 not installed
+            self.client = httpx.Client(headers=HEADERS, timeout=timeout, follow_redirects=True)
         self._cache: dict[str, tuple[float, object]] = {}
 
     def _get(self, path: str, params: dict) -> dict:
@@ -181,37 +192,111 @@ class SyntheticProvider:
         return self._series(symbol.upper(), days)
 
 
+class YahooProvider:
+    """Yahoo Finance chart API: live quotes + daily history for the same tickers.
+    Used when Nasdaq blocks the cloud server (Nasdaq returns 403 to datacenter IPs)."""
+    name = "yahoo"
+    BASE = "https://query1.finance.yahoo.com/v8/finance/chart/"
+
+    def __init__(self, timeout: float = 10.0):
+        self.client = httpx.Client(headers={"User-Agent": UA, "Accept": "application/json"},
+                                   timeout=timeout, follow_redirects=True)
+        self._cache: dict[str, tuple[float, object]] = {}
+
+    def _chart(self, symbol: str, rng: str) -> dict:
+        key = f"{symbol}:{rng}"
+        hit = self._cache.get(key)
+        ttl = settings.quote_cache_s if rng == "5d" else 900
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]  # type: ignore[return-value]
+        r = self.client.get(self.BASE + symbol.upper(), params={"range": rng, "interval": "1d"})
+        if r.status_code != 200:
+            raise ProviderError(f"Yahoo HTTP {r.status_code} for {symbol}")
+        res = ((r.json().get("chart") or {}).get("result") or [None])[0]
+        if not res:
+            raise ProviderError(f"Yahoo returned no data for {symbol}")
+        self._cache[key] = (time.time(), res)
+        return res
+
+    def quote(self, symbol: str) -> Quote:
+        symbol = symbol.upper()
+        res = self._chart(symbol, "5d")
+        m = res.get("meta") or {}
+        price = m.get("regularMarketPrice")
+        closes = [c for c in ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [] if c]
+        prev = m.get("chartPreviousClose") if len(closes) < 2 else closes[-2]
+        if price is None:
+            raise ProviderError(f"Yahoo price missing for {symbol}")
+        prev = prev or price
+        ts = m.get("regularMarketTime")
+        return Quote(symbol, m.get("longName") or m.get("shortName") or symbol, round(float(price), 2),
+                     round(float(price - prev), 2), round(float((price / prev - 1) * 100), 2),
+                     float(m.get("regularMarketVolume") or 0) or None,
+                     f"{m.get('exchangeName', '')} via Yahoo".strip(),
+                     datetime.fromtimestamp(ts, timezone.utc).isoformat() if ts else datetime.now(timezone.utc).isoformat(),
+                     "yahoo")
+
+    def history(self, symbol: str, days: int = 365) -> pd.DataFrame:
+        rng = "1y" if days <= 365 else "2y" if days <= 730 else "5y"
+        if days <= 95:
+            rng = "6mo"
+        res = self._chart(symbol.upper(), rng)
+        q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+        ts = res.get("timestamp") or []
+        if not ts:
+            raise ProviderError(f"Yahoo history empty for {symbol}")
+        df = pd.DataFrame({"date": pd.to_datetime(ts, unit="s").normalize(), "open": q.get("open"),
+                           "high": q.get("high"), "low": q.get("low"), "close": q.get("close"),
+                           "volume": q.get("volume")}).dropna(subset=["close"]).set_index("date")
+        df = df[~df.index.duplicated(keep="last")]
+        df = df[df.index >= pd.Timestamp(date.today() - timedelta(days=days))]
+        df.attrs["source"] = "yahoo"
+        return df
+
+
 class FallbackProvider:
-    """Try Nasdaq first; on any failure serve synthetic data, flagged as such."""
+    """Try live sources in order (Nasdaq, then Yahoo); serve synthetic data only if all fail.
+    Every payload keeps its `source` so demo data is never mistaken for live data.
+    A source that fails is skipped for COOLDOWN_S so a blocked API does not slow every request."""
+    COOLDOWN_S = 300
 
     def __init__(self):
-        self.primary = NasdaqProvider()
+        self.live = [NasdaqProvider(), YahooProvider()]
         self.backup = SyntheticProvider()
         self.last_error: str | None = None
+        self.errors: dict[str, str] = {}
+        self._down_until: dict[str, float] = {}
 
     @property
     def name(self) -> str:
-        return "nasdaq (fallback: synthetic)"
+        return "nasdaq -> yahoo -> synthetic"
+
+    def _try(self, method: str, *args):
+        errs = []
+        for p in self.live:
+            if time.time() < self._down_until.get(p.name, 0):
+                errs.append(f"{p.name}: cooling down after {self.errors.get(p.name)}")
+                continue
+            try:
+                out = getattr(p, method)(*args)
+                if method == "quote" and (out.price is None or math.isnan(out.price)):
+                    raise ProviderError("price missing")
+                self.errors.pop(p.name, None)
+                self.last_error = "; ".join(errs) or None
+                return out
+            except Exception as e:  # noqa: BLE001
+                msg = f"{type(e).__name__}: {e}"
+                self.errors[p.name] = msg
+                self._down_until[p.name] = time.time() + self.COOLDOWN_S
+                errs.append(f"{p.name}: {msg}")
+        self.last_error = "; ".join(errs)
+        return getattr(self.backup, method)(*args)
 
     def quote(self, symbol: str) -> Quote:
-        try:
-            q = self.primary.quote(symbol)
-            if math.isnan(q.price):
-                raise ProviderError("price missing")
-            self.last_error = None
-            return q
-        except Exception as e:  # noqa: BLE001
-            self.last_error = f"{type(e).__name__}: {e}"
-            return self.backup.quote(symbol)
+        return self._try("quote", symbol)
 
     def history(self, symbol: str, days: int = 365) -> pd.DataFrame:
-        try:
-            df = self.primary.history(symbol, days)
-            self.last_error = None
-            return df
-        except Exception as e:  # noqa: BLE001
-            self.last_error = f"{type(e).__name__}: {e}"
-            return self.backup.history(symbol, days)
+        return self._try("history", symbol, days)
 
 
 _provider = None
@@ -220,5 +305,5 @@ _provider = None
 def get_provider():
     global _provider
     if _provider is None:
-        _provider = SyntheticProvider() if settings.market_provider == "synthetic" else FallbackProvider()
+        _provider = {"synthetic": SyntheticProvider, "yahoo": YahooProvider}.get(settings.market_provider, FallbackProvider)()
     return _provider

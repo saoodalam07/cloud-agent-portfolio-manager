@@ -176,3 +176,52 @@ def test_api_endpoints():
         assert r["stdout"].strip() == "hi"
         bad = c.put("/api/portfolio", json={"holdings": [{"symbol": "../x", "shares": 1}]})
         assert bad.status_code == 400
+
+
+def test_fallback_chain_uses_next_live_source(monkeypatch):
+    from app.market import provider as pv
+
+    class Blocked:
+        name = "nasdaq"
+        def quote(self, s): raise pv.ProviderError("Nasdaq HTTP 403")
+        def history(self, s, d=365): raise pv.ProviderError("Nasdaq HTTP 403")
+
+    class Works(pv.SyntheticProvider):
+        name = "yahoo"
+        def history(self, s, d=365):
+            df = super().history(s, d); df.attrs["source"] = "yahoo"; return df
+
+    fp = pv.FallbackProvider()
+    fp.live = [Blocked(), Works()]
+    assert fp.history("AAPL", 90).attrs["source"] == "yahoo"
+    assert "403" in fp.errors["nasdaq"]
+    # blocked source is skipped during cooldown, chain still answers
+    assert fp.history("MSFT", 90).attrs["source"] == "yahoo"
+
+    class AlsoBlocked(Blocked):
+        name = "yahoo"
+    fp2 = pv.FallbackProvider()
+    fp2.live = [Blocked(), AlsoBlocked()]
+    assert fp2.history("AAPL", 90).attrs["source"] == "synthetic"
+    assert "nasdaq" in fp2.last_error and "yahoo" in fp2.last_error
+
+
+def test_yahoo_parser(monkeypatch):
+    from app.market import provider as pv
+    import time as _t
+    now = int(_t.time())
+    ts = [now - 86400 * i for i in range(30, 0, -1)]
+    payload = {"chart": {"result": [{"meta": {"regularMarketPrice": 230.5, "chartPreviousClose": 228.0,
+               "regularMarketVolume": 1000, "longName": "Apple Inc.", "exchangeName": "NMS", "regularMarketTime": now},
+               "timestamp": ts, "indicators": {"quote": [{"open": [1.0] * 30, "high": [2.0] * 30, "low": [0.5] * 30,
+               "close": [float(i) for i in range(1, 31)], "volume": [10] * 30}]}}]}}
+
+    class R:
+        status_code = 200
+        def json(self): return payload
+    y = pv.YahooProvider()
+    monkeypatch.setattr(y.client, "get", lambda *a, **k: R())
+    q = y.quote("AAPL")
+    assert q.price == 230.5 and q.source == "yahoo" and q.name == "Apple Inc."
+    df = y.history("AAPL", 90)
+    assert len(df) == 30 and df["close"].iloc[-1] == 30.0 and df.attrs["source"] == "yahoo"

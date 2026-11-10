@@ -36,7 +36,7 @@ class Settings:
     sandbox_memory_mb: int = int(os.getenv("SANDBOX_MEMORY_MB", "512"))
 
     # Market data
-    market_provider: str = field(default_factory=lambda: os.getenv("MARKET_PROVIDER", "nasdaq"))  # nasdaq | synthetic
+    market_provider: str = field(default_factory=lambda: os.getenv("MARKET_PROVIDER", "nasdaq"))  # nasdaq (-> yahoo -> synthetic) | yahoo | synthetic
     benchmark: str = os.getenv("BENCHMARK_SYMBOL", "QQQ")
     risk_free_rate: float = float(os.getenv("RISK_FREE_RATE", "0.04"))
     quote_cache_s: int = int(os.getenv("QUOTE_CACHE_S", "30"))

@@ -204,7 +204,7 @@ let analysis = null;
 
 async function loadHealth(){
   const h = await api("/api/health");
-  const src = (h.market_last_error) ? `<span class="pill warn">Market: <b>synthetic fallback</b></span>` : `<span class="pill">Market: <b>${esc(h.market_provider)}</b></span>`;
+  const src = `<span class="pill" id="marketPill">Market: <b>${esc(h.market_provider)}</b></span>`;
   document.getElementById("pills").innerHTML =
     `<span class="pill ${h.llm==="offline-demo"?"warn":""}">LLM: <b>${esc(h.llm)}</b></span>${src}
      <span class="pill">MCP: <b>${h.mcp.tools.length} tools</b></span>
@@ -225,6 +225,8 @@ async function loadAnalysis(){
     kpi("Max drawdown", pct(p.max_drawdown), "peak to trough", "down") +
     kpi("vs " + analysis.benchmark, pct(rel), "1Y relative", cls(rel));
   const synthetic = analysis.data_source.includes("synthetic");
+  const mp = document.getElementById("marketPill");
+  if (mp) { mp.className = "pill" + (synthetic ? " warn" : ""); mp.innerHTML = "Market: <b>" + esc(analysis.data_source.join(" + ")) + "</b>"; }
   document.getElementById("srcHint").innerHTML = synthetic ? `<span style="color:var(--warn)">⚠ includes synthetic demo data</span>` : "source: " + analysis.data_source.join(", ");
 
   const eq = p.equity_curve || [];
