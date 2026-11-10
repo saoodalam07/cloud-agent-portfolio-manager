@@ -27,8 +27,8 @@ class JiraClient:
     def __init__(self):
         self.enabled = settings.jira_enabled
         self.client = httpx.Client(
-            base_url=settings.jira_base_url.rstrip("/"),
-            auth=(settings.jira_email, settings.jira_api_token),
+            base_url=settings.jira_base_url.strip().rstrip("/"),
+            auth=(settings.jira_email.strip(), settings.jira_api_token.strip()),
             headers={"Accept": "application/json", "Content-Type": "application/json"},
             timeout=15) if self.enabled else None
 
@@ -44,12 +44,15 @@ class JiraClient:
         if not self.enabled:
             return self._outbox("issue", {"summary": summary, "description": description,
                                           "issue_type": issue_type, "labels": labels})
-        body = {"fields": {"project": {"key": settings.jira_project_key}, "summary": summary[:250],
+        body = {"fields": {"project": {"key": settings.jira_project_key.strip().upper()}, "summary": summary[:250],
                            "issuetype": {"name": issue_type}, "description": _adf(description),
                            "labels": [l.replace(" ", "-") for l in labels]}}
         r = self.client.post("/rest/api/3/issue", json=body)
         if r.status_code >= 300:
-            raise RuntimeError(f"Jira {r.status_code}: {r.text[:300]}")
+            hint = {401: " (check JIRA_EMAIL and JIRA_API_TOKEN: wrong value or extra spaces)",
+                    403: " (this account cannot create issues in the project)",
+                    404: f" (project key {settings.jira_project_key!r} not found on this site)"}.get(r.status_code, "")
+            raise RuntimeError(f"Jira {r.status_code}{hint}: {r.text[:300]}")
         key = r.json()["key"]
         return {"key": key, "url": f"{settings.jira_base_url.rstrip('/')}/browse/{key}"}
 

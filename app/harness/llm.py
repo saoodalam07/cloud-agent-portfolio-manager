@@ -169,8 +169,13 @@ class OfflineLLM:
             return self._call("jira_log", {"summary": "Agent run: weekly portfolio review",
                                            "description": "Analysed portfolio, ran PTC momentum scan, published 2 charts + 1 insight.",
                                            "issue_type": "Task"})
+        last = messages[-1]["content"] if messages and isinstance(messages[-1]["content"], list) else []
+        jira_err = next((str(b.get("content")) for b in last
+                         if b.get("type") == "tool_result" and b.get("is_error")), None)
+        jira_line = (f"Logging to Jira FAILED: {jira_err[:300]}" if jira_err
+                     else "and logged the run to Jira.")
         return self._say("Done. I analysed the portfolio, scanned momentum with a sandboxed program "
-                         "(PTC), published two charts and a decision memo to the dashboard, and logged the run to Jira.")
+                         "(PTC), published two charts and a decision memo to the dashboard, " + jira_line)
 
     async def summarize(self, previous, transcript):
         return (previous + "\n" if previous else "") + "- Earlier turns (auto-summary): " + transcript[-1200:].replace("\n", " | ")
